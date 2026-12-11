@@ -1,0 +1,769 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wiegand 26-bit Calculator</title>
+
+<style>
+:root {
+  --navy:#173b63;
+  --blue:#2563a6;
+  --green:#187a3d;
+  --red:#a52a2a;
+  --bg:#f3f6fa;
+  --card:#fff;
+  --border:#d8e0e9;
+  --muted:#63758a;
+}
+
+* { box-sizing:border-box; }
+
+body {
+  margin:0;
+  padding:28px 16px;
+  background:var(--bg);
+  color:#243447;
+  font:15px/1.5 Arial,Helvetica,sans-serif;
+}
+
+.app {
+  max-width:1050px;
+  margin:auto;
+}
+
+header { margin-bottom:20px; }
+
+h1 {
+  color:var(--navy);
+  margin:0 0 5px;
+  font-size:27px;
+}
+
+.sub { color:var(--muted); margin:0; }
+
+.panel {
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:12px;
+  padding:22px;
+  margin:16px 0;
+  box-shadow:0 3px 12px #19324d0a;
+}
+
+h2 {
+  color:var(--navy);
+  font-size:19px;
+  margin:0 0 16px;
+}
+
+.fields {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px 20px;
+}
+
+.field label {
+  display:block;
+  font-weight:700;
+  margin-bottom:6px;
+  color:#40566e;
+}
+
+.field input {
+  width:100%;
+  padding:11px 12px;
+  border:1px solid #bdc9d6;
+  border-radius:7px;
+  font-size:16px;
+  color:#1e293b;
+}
+
+.field input:focus {
+  outline:2px solid #b8d5f4;
+  border-color:var(--blue);
+}
+
+.hint {
+  color:var(--muted);
+  font-size:12px;
+  margin-top:4px;
+}
+
+.actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:9px;
+  margin-top:17px;
+}
+
+button {
+  border:0;
+  border-radius:7px;
+  padding:10px 15px;
+  cursor:pointer;
+  font-weight:700;
+}
+
+.primary { background:var(--blue); color:white; }
+.secondary { background:#e8eef5; color:#29445f; }
+button:hover { filter:brightness(.96); }
+
+.error {
+  color:#b42318;
+  min-height:22px;
+  margin-top:10px;
+  font-weight:600;
+}
+
+.bits {
+  display:flex;
+  gap:3px;
+  width:100%;
+  overflow-x:auto;
+  padding-bottom:5px;
+}
+
+.bit {
+  flex:1 0 25px;
+  min-width:25px;
+  text-align:center;
+  border-radius:5px;
+  padding:7px 2px;
+}
+
+.bit .name {
+  font-size:11px;
+  font-weight:700;
+  color:#34495e;
+}
+
+.bit .value {
+  display:block;
+  margin-top:5px;
+  background:white;
+  border:1px solid #cbd5e1;
+  border-radius:3px;
+  padding:3px 0;
+  font-family:monospace;
+  font-size:15px;
+}
+
+.parity { background:#dceafa; }
+.facility { background:#dff1e3; }
+.cardbit { background:#f5e2e2; }
+
+.bit.bad .value {
+  background:#fee2e2;
+  border-color:#dc2626;
+  color:#b91c1c;
+}
+
+.bit.good .value {
+  background:#dcfce7;
+  border-color:#16a34a;
+}
+
+.legend {
+  display:flex;
+  flex-wrap:wrap;
+  gap:15px;
+  color:var(--muted);
+  font-size:13px;
+  margin-top:10px;
+}
+
+.legend span:before {
+  content:"";
+  display:inline-block;
+  width:10px;
+  height:10px;
+  margin-right:6px;
+  border-radius:2px;
+}
+
+.legend .lp:before { background:#dceafa; }
+.legend .lf:before { background:#dff1e3; }
+.legend .lc:before { background:#f5e2e2; }
+
+.result-grid {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+}
+
+.result {
+  background:#f7f9fc;
+  border:1px solid var(--border);
+  border-radius:8px;
+  padding:12px;
+}
+
+.result .label {
+  color:var(--muted);
+  font-size:12px;
+  font-weight:700;
+  text-transform:uppercase;
+}
+
+.result .value {
+  font-size:19px;
+  font-weight:700;
+  color:var(--navy);
+  overflow-wrap:anywhere;
+  margin-top:4px;
+}
+
+.status {
+  margin-top:13px;
+  padding:10px 12px;
+  border-radius:7px;
+  font-weight:700;
+}
+
+.status.ok {
+  background:#e7f6ec;
+  color:#176b35;
+}
+
+.status.fail {
+  background:#feecec;
+  color:#a32121;
+}
+
+.small {
+  color:var(--muted);
+  font-size:13px;
+}
+
+@media(max-width:650px) {
+  body { padding:18px 10px; }
+  .panel { padding:16px; }
+  .fields,.result-grid { grid-template-columns:1fr; }
+  h1 { font-size:23px; }
+}
+</style>
+</head>
+
+<body>
+<main class="app">
+
+<header>
+  <h1>Wiegand 26-bit Calculator</h1>
+  <p class="sub">
+    Convert Facility Code, Card Code and Raw Data;
+    generate and validate parity bits.
+  </p>
+</header>
+
+<section class="panel">
+<h2>Input values</h2>
+
+<div class="fields">
+
+<div class="field">
+<label for="facility">Facility Code (decimal, 0–255, default 222)</label>
+<input id="facility" inputmode="numeric" value="222">
+<div class="hint">8 bits</div>
+</div>
+
+<div class="field">
+<label for="facilityHex">Facility Code (hexadecimal)</label>
+<input id="facilityHex" value="">
+</div>
+
+<div class="field">
+<label for="card"><b><u>Card # (decimal, 0–65535)</b></u></label>
+<input id="card" inputmode="numeric" value="">
+<div class="hint">16 bits</div>
+</div>
+
+<div class="field">
+<label for="cardHex">Card Code (hexadecimal)</label>
+<input id="cardHex" value="">
+</div>
+
+<div class="field">
+<label for="raw">Raw Data (decimal)</label>
+<input id="raw" inputmode="numeric" value="">
+</div>
+
+<div class="field">
+<label for="rawHex"><b><u>Raw Data (Card Hexa,1BCCB2B)</b></u></label>
+<input id="rawHex" value="">
+</div>
+
+</div>
+
+<div class="actions">
+<button class="primary" id="fromFields">
+Calculate from Facility + Card
+</button>
+
+<button class="primary" id="fromRaw">
+Decode Raw Data
+</button>
+
+<button class="secondary" id="reset">
+Reset
+</button>
+</div>
+
+<div id="error" class="error" role="alert"></div>
+</section>
+
+<section class="panel">
+
+<h2>26-bit Wiegand bit layout</h2>
+
+<div id="bits" class="bits"></div>
+
+<div class="legend">
+<span class="lp">Parity bits</span>
+<span class="lf">Facility code (8 bits)</span>
+<span class="lc">Card code (16 bits)</span>
+</div>
+
+<div id="parityStatus" class="status ok">
+</div>
+
+
+</section>
+
+<section class="panel">
+
+<h2>Decoded results</h2>
+
+<div class="result-grid">
+
+<div class="result">
+<div class="label">Facility code</div>
+<div class="value" id="outFacility">222</div>
+</div>
+
+<div class="result">
+<div class="label">Card code</div>
+<div class="value" id="outCard"></div>
+</div>
+
+<div class="result">
+<div class="label">Raw data (decimal)</div>
+<div class="value" id="outRaw"></div>
+</div>
+
+<div class="result">
+<div class="label">Facility (hex)</div>
+<div class="value" id="outFacilityHex"></div>
+</div>
+
+<div class="result">
+<div class="label">Card (hex)</div>
+<div class="value" id="outCardHex"></div>
+</div>
+
+<div class="result">
+<div class="label">Raw data (hex)</div>
+<div class="value" id="outRawHex"></div>
+</div>
+
+</div>
+
+<div class="actions">
+<button class="secondary" id="copyBinary">
+Copy 26-bit binary
+</button>
+
+<button class="secondary" id="copyRaw">
+Copy raw decimal
+</button>
+</div>
+
+</section>
+
+</main>
+
+<script>
+(() => {
+"use strict";
+
+const $ = id => document.getElementById(id);
+
+const defaults = {
+  facility:"222",
+  facilityHex:"",
+  card:"",
+  cardHex:"",
+  raw:"",
+  rawHex:""
+};
+
+let currentBinary = "";
+
+// Count the number of 1 bits (parity).
+function parity(value) {
+  let count = 0;
+
+  while (value) {
+    count ^= 1;
+    value &= value - 1;
+  }
+
+  return count;
+}
+
+// Generate standard 26-bit Wiegand frame.
+function makeFrame(facility, card) {
+
+  // 8-bit facility + 16-bit card.
+  const data24 = (facility << 16) | card;
+
+  const first12 = (data24 >>> 12) & 0xFFF;
+  const last12 = data24 & 0xFFF;
+
+  // Even parity for first 12 data bits.
+  const evenBit = parity(first12);
+
+  // Odd parity for last 12 data bits.
+  const oddBit = parity(last12) ^ 1;
+
+  return (evenBit * 0x2000000) +
+         (data24 * 2) +
+         oddBit;
+}
+
+// Decode 26-bit raw data.
+function decodeFrame(raw) {
+
+  const binary = raw.toString(2).padStart(26,"0");
+
+  const data24 = Math.floor(raw / 2) & 0xFFFFFF;
+
+  const facility = (data24 >>> 16) & 0xFF;
+  const card = data24 & 0xFFFF;
+
+  const first12 = (data24 >>> 12) & 0xFFF;
+  const last12 = data24 & 0xFFF;
+
+  const leading = Number(binary[0]);
+  const trailing = Number(binary[25]);
+
+  const firstValid =
+    (parity(first12) + leading) % 2 === 0;
+
+  const lastValid =
+    (parity(last12) + trailing) % 2 === 1;
+
+  return {
+    binary,
+    facility,
+    card,
+    firstValid,
+    lastValid
+  };
+}
+
+// Update all fields and visualisation.
+function render(raw) {
+
+  const decoded = decodeFrame(raw);
+
+  const {
+    binary,
+    facility,
+    card,
+    firstValid,
+    lastValid
+  } = decoded;
+
+  currentBinary = binary;
+
+  $("facility").value = facility;
+  $("facilityHex").value =
+    facility.toString(16).toUpperCase();
+
+  $("card").value = card;
+  $("cardHex").value =
+    card.toString(16).toUpperCase();
+
+  $("raw").value = raw;
+  $("rawHex").value =
+    raw.toString(16).toUpperCase();
+
+  $("outFacility").textContent = facility;
+  $("outCard").textContent = card;
+  $("outRaw").textContent = raw;
+
+  $("outFacilityHex").textContent =
+    facility.toString(16).toUpperCase();
+
+  $("outCardHex").textContent =
+    card.toString(16).toUpperCase();
+
+  $("outRawHex").textContent =
+    raw.toString(16).toUpperCase();
+
+  // Bit labels.
+  const labels = [
+    "P",
+    ...Array(8).fill("F"),
+    ...Array(16).fill("C"),
+    "P"
+  ];
+
+  const bits = $("bits");
+  bits.innerHTML = "";
+
+  [...binary].forEach((bit, i) => {
+
+    const el = document.createElement("div");
+
+    el.className = "bit " +
+      (i === 0 || i === 25
+        ? "parity"
+        : (i <= 8 ? "facility" : "cardbit"));
+
+    if (
+      (i === 0 && !firstValid) ||
+      (i === 25 && !lastValid)
+    ) {
+      el.classList.add("bad");
+    } else if (i === 0 || i === 25) {
+      el.classList.add("good");
+    }
+
+    el.innerHTML =
+      `<span class="name">${labels[i]}</span>
+       <span class="value">${bit}</span>`;
+
+    bits.appendChild(el);
+  });
+
+  // Parity validation.
+  const status = $("parityStatus");
+
+  if (firstValid && lastValid) {
+
+    status.className = "status ok";
+
+    status.textContent =
+      "Parity status:ok ";
+
+  } else {
+
+    status.className = "status fail";
+
+    status.textContent =
+      "Parity status: invalid — " +
+      [
+        !firstValid ? "leading even parity" : "",
+        !lastValid ? "trailing odd parity" : ""
+      ].filter(Boolean).join(" and ") +
+      " check failed.";
+  }
+
+  $("error").textContent = "";
+}
+
+// Validate decimal and hexadecimal inputs.
+function parseInteger(value, base, label) {
+
+  const text = String(value).trim();
+
+  if (!text) {
+    throw new Error(label + " is required.");
+  }
+
+  if (base === 10 && !/^\d+$/.test(text)) {
+    throw new Error(
+      label + " must be a non-negative decimal number."
+    );
+  }
+
+  if (base === 16 && !/^[0-9a-f]+$/i.test(text)) {
+    throw new Error(
+      label + " must be hexadecimal (0–9, A–F)."
+    );
+  }
+
+  const number = parseInt(text, base);
+
+  if (!Number.isSafeInteger(number)) {
+    throw new Error(label + " is too large.");
+  }
+
+  return number;
+}
+
+// Calculate from Facility Code + Card Code.
+function calculateFromFields() {
+
+  try {
+
+    const facility = parseInteger(
+      $("facility").value, 10, "Facility Code"
+    );
+
+    const card = parseInteger(
+      $("card").value, 10, "Card Code"
+    );
+
+    if (facility > 255) {
+      throw new Error(
+        "Facility Code must be between 0 and 255."
+      );
+    }
+
+    if (card > 65535) {
+      throw new Error(
+        "Card Code must be between 0 and 65535."
+      );
+    }
+
+    render(makeFrame(facility, card));
+
+  } catch (e) {
+
+    $("error").textContent = e.message;
+
+  }
+}
+
+// Decode Raw Data.
+function calculateFromRaw() {
+
+  try {
+
+    const raw = parseInteger(
+      $("raw").value, 10, "Raw Data"
+    );
+
+    if (raw > 0x3FFFFFF) {
+      throw new Error(
+        "Raw Data must fit within 26 bits (0 to 67,108,863)."
+      );
+    }
+
+    render(raw);
+
+  } catch (e) {
+
+    $("error").textContent = e.message;
+
+  }
+}
+
+// Buttons.
+$("fromFields").addEventListener(
+  "click", calculateFromFields
+);
+
+$("fromRaw").addEventListener(
+  "click", calculateFromRaw
+);
+
+// Hexadecimal input conversion.
+$("facilityHex").addEventListener("change", () => {
+
+  try {
+
+    $("facility").value = parseInteger(
+      $("facilityHex").value, 16, "Facility Code (hex)"
+    );
+
+  } catch (e) {
+
+    $("error").textContent = e.message;
+
+  }
+
+});
+
+$("cardHex").addEventListener("change", () => {
+
+  try {
+
+    $("card").value = parseInteger(
+      $("cardHex").value, 16, "Card Code (hex)"
+    );
+
+  } catch (e) {
+
+    $("error").textContent = e.message;
+
+  }
+
+});
+
+$("rawHex").addEventListener("change", () => {
+
+  try {
+
+    $("raw").value = parseInteger(
+      $("rawHex").value, 16, "Raw Data (hex)"
+    );
+
+  } catch (e) {
+
+    $("error").textContent = e.message;
+
+  }
+
+});
+
+// Reset.
+$("reset").addEventListener("click", () => {
+
+  Object.entries(defaults).forEach(([id, value]) => {
+    $(id).value = value;
+  });
+
+  render(0);
+  calculateFromFields();
+
+});
+
+// Copy binary.
+$("copyBinary").addEventListener("click", async () => {
+
+  try {
+
+    await navigator.clipboard.writeText(currentBinary);
+
+    $("copyBinary").textContent = "Copied!";
+
+  } catch {
+
+    $("error").textContent =
+      "Clipboard access was blocked by the browser.";
+
+  }
+
+});
+
+// Copy raw decimal.
+$("copyRaw").addEventListener("click", async () => {
+
+  try {
+
+    await navigator.clipboard.writeText($("raw").value);
+
+    $("copyRaw").textContent = "Copied!";
+
+  } catch {
+
+    $("error").textContent =
+      "Clipboard access was blocked by the browser.";
+
+  }
+
+});
+
+// Initial example.
+render(makeFrame(222, ));
+
+})();
+</script>
+
+</body>
+</html>
